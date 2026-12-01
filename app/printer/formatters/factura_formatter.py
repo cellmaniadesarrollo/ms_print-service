@@ -99,18 +99,18 @@ def formatear_factura_o_recibo(
         if datos.nombre_comercial:
             for l in textwrap.wrap(f"Nombre Comercial: {_ascii(datos.nombre_comercial)}", ancho):
                 p.text(l + "\n")
-        if getattr(datos, "razon_social", None):
-            for l in textwrap.wrap(f"Razon Social: {_ascii(datos.razon_social)}", ancho):
+        if datos.razon_social_emisor:
+            for l in textwrap.wrap(f"Razon Social: {_ascii(datos.razon_social_emisor)}", ancho):
                 p.text(l + "\n")
         if datos.direccion:
             for l in textwrap.wrap(f"Direccion: {_ascii(datos.direccion)}", ancho):
                 p.text(l + "\n")
-        
+
         p.text(f"Obligado a Llevar Contabilidad: {_ascii(datos.obligado_contabilidad)}\n")
         if datos.regimen:
             for l in textwrap.wrap(_ascii(datos.regimen), ancho):
                 p.text(l + "\n")
-        
+
         dos_cols(f"Emision: {datos.emision}", f"Ambiente: {datos.ambiente}")
         dos_cols(f"Estado: {datos.estado}", f"F. Aut.: {datos.fecha_autorizacion}")
 
@@ -174,8 +174,7 @@ def formatear_factura_o_recibo(
     # ── TOTALES Y FORMA DE PAGO ──────────────────────────
     if es_factura:
         p.text(f"Subtotal: ${datos.subtotal:.2f}\n")
-        p.text(f"IVA (15%): ${datos.iva:.2f}\n")
-        p.text(f"Total: ${datos.total:.2f}\n")
+        p.text(f"IVA ({_ascii(datos.iva_porcentaje)}): ${datos.iva:.2f}\n")
         p.text(f"Forma de Pago: {_ascii(datos.forma_pago)}\n\n")
         estilo(bold=True)
         p.text(f"Total: ${datos.total:.2f}\n")
@@ -235,10 +234,10 @@ def _copia_minimalista(p, datos, ancho: int, fuente: str, es_factura: bool):
         cant = f"{item.cantidad:g}" if item.cantidad % 1 == 0 else f"{item.cantidad:.2f}"
         lineas = textwrap.wrap(_ascii(item.descripcion), w_desc) or [""]
         p.text(f"{cant:<{w_cant}}{lineas[0]}\n")
-        
+
         for extra in lineas[1:]:
             p.text(f"{'':<{w_cant}}{extra}\n")
-            
+
         if item.sku:
             p.text(f"{'':<{w_cant}}[SKU: {_ascii(item.sku)}]\n")
         if item.imeis:
