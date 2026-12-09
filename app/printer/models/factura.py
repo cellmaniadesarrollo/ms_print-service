@@ -9,6 +9,20 @@ class ItemFactura(BaseModel):
     precio_unitario: Optional[float] = None
     total: float
 
+class GarantiaItem(BaseModel):
+    descripcion: str
+    total: float = 0.0
+
+class Garantia(BaseModel):
+    tipo: str = "OPEN_BOX"
+    items: List[GarantiaItem] = []
+    numero: Optional[str] = None
+    fecha: Optional[str] = None
+    cliente_nombre: Optional[str] = None
+    cliente_identificacion: Optional[str] = None
+    vendedor_nombre: Optional[str] = None
+    vendedor_identificacion: Optional[str] = None
+
 class FacturaPrintRequest(BaseModel):
     tipo_documento: str = Field("FACTURA", description="FACTURA o RECIBO")
     numero_factura: str
@@ -38,3 +52,4 @@ class FacturaPrintRequest(BaseModel):
     iva_porcentaje: str = "15%"
     total: float
     forma_pago: str = "SIN UTILIZACION DEL SISTEMA FINANCIERO"
+    garantia: Optional[Garantia] = None
