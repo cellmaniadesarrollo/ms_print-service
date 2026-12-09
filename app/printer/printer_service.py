@@ -20,11 +20,11 @@ from app.printer.payment_ticket import print_payment_ticket
 from app.printer.schemas import PaymentTicketRequest
 
 # Importaciones para facturas/recibos
-from app.printer.invoice_ticket import print_invoice_ticket
 from app.printer.formatters.factura_formatter import formatear_factura_o_recibo
 from app.printer.models.factura import FacturaPrintRequest
 from app.printer.formatters.abono_deuda_formatter import formatear_abono_deuda
 from app.printer.models.abono_deuda import AbonoDeudaPrintRequest
+from app.printer.warranty_ticket import build_open_box_warranty_bytes
 
 from escpos.exceptions import Error as EscposError, DeviceNotFoundError
 
@@ -43,6 +43,8 @@ REQUIRED_FIELDS = [
 def safe_str(value: any) -> str:
     """Convierte a string, quita espacios sobrantes y maneja None"""
     return str(value or "").strip()
+
+
 def _unwrap_order(data: dict) -> dict:
     """
     Si el payload viene como { "order": {...}, "is_copy": ..., "printed_by": ... },
@@ -58,6 +60,7 @@ def _unwrap_order(data: dict) -> dict:
         if key in data:
             merged[key] = data[key]
     return merged
+
 
 def _validate(data: dict) -> str | None:
     """
@@ -168,7 +171,7 @@ def _extract(data: dict, qr_base_url: str) -> tuple[dict | None, str | None]:
         "device_model":       device_model,
         "device_type":        safe_str((device.get("type") or {}).get("name")).upper(),
         "imei":               safe_str(imeis[0].get("imei_number") if imeis else ""),
-        "observations":       safe_str(device.get("observations")).upper() or None,     
+        "observations":       safe_str(device.get("observations")).upper() or None,
         "motivo":             safe_str(data.get("detalleIngreso")).upper(),
         "patron":             safe_str(data.get("patron")),
         "password":           safe_str(data.get("password")),
@@ -184,38 +187,6 @@ def _extract(data: dict, qr_base_url: str) -> tuple[dict | None, str | None]:
         "copy_printed_at":    datetime.now(TZ_EC).strftime("%d/%m/%Y %H:%M") if is_copy else "",
         "order_type":         order_type,
     }, None
-
-    def generate_invoice_preview(self, invoice_data: dict) -> dict:
-        """
-        Genera una vista previa en imagen (PNG Base64) de la factura
-        sin enviarla a la impresora física.
-        """
-        try:
-            # 1. Llama a tu método interno que genera el lienzo / PIL.Image de la factura
-            # Nota: Reemplaza '_render_invoice_image' por el nombre de tu método real de dibujado
-            if hasattr(self, "_render_invoice_image"):
-                img: Image.Image = self._render_invoice_image(invoice_data)
-            else:
-                # Si tu print_invoice llama a un renderer, úsalo aquí. 
-                # Ejemplo de fallback usando la lógica de dibujado:
-                img = self.invoice_renderer.render(invoice_data)
-
-            # 2. Convertir la imagen PIL a Base64 (PNG)
-            buffer = io.BytesIO()
-            img.save(buffer, format="PNG")
-            img_str = base64.b64encode(buffer.getvalue()).decode("utf-8")
-
-            return {
-                "success": True,
-                "mime_type": "image/png",
-                "image_base64": f"data:image/png;base64,{img_str}"
-            }
-
-        except Exception as e:
-            return {
-                "success": False,
-                "message": f"Error al generar la vista previa: {str(e)}"
-            }
 
 
 class PrinterService:
@@ -333,34 +304,50 @@ class PrinterService:
     def print_invoice(self, data: dict) -> dict:
         """
         Imprime una Factura o Recibo fiscal a partir de un dict o FacturaPrintRequest.
+        Si es un RECIBO con productos OPEN BOX, imprime además el certificado de garantía.
         """
         try:
-            # Si se pasa un dict, se valida y parsea al modelo Pydantic
             req = data if isinstance(data, FacturaPrintRequest) else FacturaPrintRequest(**data)
         except Exception as e:
             return {"success": False, "message": f"Datos de factura inválidos: {e}"}
 
         printer = None
         try:
-            # 1. Generar comandos de escape de la factura
+            # 1. Bytes del recibo/factura
             raw_bytes = formatear_factura_o_recibo(req)
 
-            # 2. Abrir la impresora e imbinar el búfer
+            # 2. Bytes de la garantía (solo RECIBO + OPEN_BOX)
+            warranty_bytes = b""
+            g = req.garantia
+            if (
+                str(req.tipo_documento).upper() == "RECIBO"
+                and g
+                and g.tipo == "OPEN_BOX"
+                and g.items
+            ):
+                try:
+                    ancho = getattr(self.config.ticket, "paper_width_chars", 48)
+                    warranty_bytes = build_open_box_warranty_bytes(g.model_dump(), ancho)
+                except Exception:
+                    # Si falla la garantía, el recibo sale igual
+                    traceback.print_exc()
+
+            # 3. Abrir la impresora
             printer = open_printer(self.config)
 
-            # Modo condensado inicial opcional
             printer._raw(b'\x1B\x21\x01')
             printer._raw(b'\x0F')
 
-            # Enviar el stream de bytes generado por Dummy()
             printer._raw(raw_bytes)
+            if warranty_bytes:
+                printer._raw(warranty_bytes)
 
-            # Restaurar fuente original
             printer._raw(b'\x12')
             printer._raw(b'\x1B\x21\x00')
 
             num_doc = req.numero_factura or ""
-            print(f"✓ Factura/Recibo {num_doc} impreso con éxito")
+            print(f"✓ Factura/Recibo {num_doc} impreso con éxito"
+                  f"{' + garantía OPEN BOX' if warranty_bytes else ''}")
             return {"success": True, "message": "Factura/Recibo impreso con éxito"}
 
         except (DeviceNotFoundError, EscposError) as e:
