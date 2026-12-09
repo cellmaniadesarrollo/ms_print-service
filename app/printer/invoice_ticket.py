@@ -1,3 +1,6 @@
+from app.printer.warranty_ticket import print_open_box_warranty
+
+
 def print_invoice_ticket(printer, req: dict, config):
     """
     Renderiza la factura o recibo fiscal usando comandos ESC/POS.
@@ -108,3 +111,13 @@ def print_invoice_ticket(printer, req: dict, config):
 
     p.text("\n\n")
     p.cut()
+
+    # 7. Garantía OPEN BOX: ticket aparte, con su propio corte (solo recibos)
+    garantia = req.get("garantia")
+    if (
+        tipo_doc == "RECIBO"
+        and garantia
+        and garantia.get("tipo") == "OPEN_BOX"
+        and garantia.get("items")
+    ):
+        print_open_box_warranty(p, garantia, config)
