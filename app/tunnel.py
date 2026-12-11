@@ -4,10 +4,10 @@ TÚNEL NGROK + REGISTRO AUTOMÁTICO DE LA URL
 ═══════════════════════════════════════════════════════════════════════════════
 
 ¿Qué hace?
-    1. Abre UN túnel de ngrok hacia este servicio de impresión
+1. Abre UN túnel de ngrok hacia este servicio de impresión
        (con dominio estático si lo configuras → la URL nunca cambia).
-    2. Registra esa URL en uno o varios backends.
-    3. Re-registra cada 5 minutos (heartbeat) y, si el túnel se cae,
+2. Registra esa URL en uno o varios backends.
+3. Re-registra cada 5 minutos (heartbeat) y, si el túnel se cae,
        lo vuelve a abrir y registra la URL de nuevo.
 
 Modo LOCAL: lo atiende el servidor HTTPS local (no usa este archivo).
@@ -42,6 +42,7 @@ Requisito:  pip install pyngrok
 ═══════════════════════════════════════════════════════════════════════════════
 """
 
+import atexit
 import json
 import os
 import sys
@@ -112,8 +113,7 @@ if any(not r["verify_ssl"] for r in REGISTRATIONS):
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     print("[TUNNEL] ⚠️  verify_ssl=false en algún backend (solo desarrollo)")
 
-import os as _os
-print(f"[TUNNEL] config.json leído: {_os.path.join(_base_dir(), 'config.json')}")
+print(f"[TUNNEL] config.json leído: {os.path.join(_base_dir(), 'config.json')}")
 for _r in REGISTRATIONS:
     print(
         f"[TUNNEL]   · {_r['name']}: backend_url={'OK' if _r['backend_url'] else 'VACÍO'}, "
@@ -225,6 +225,17 @@ def _run_ngrok(tunnel_port: int, on_url) -> None:
     cfg.auth_token = NGROK_TOKEN          # se pasa al proceso, no se guarda en disco
     if NGROK_PATH:
         cfg.ngrok_path = NGROK_PATH
+
+    # Cierra procesos ngrok locales previos y registra limpieza al salir
+    try:
+        ngrok.kill()
+    except Exception:
+        pass
+    try:
+        atexit.unregister(ngrok.kill)
+    except Exception:
+        pass
+    atexit.register(ngrok.kill)
 
     kwargs = {}
     if NGROK_DOMAIN:
