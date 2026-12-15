@@ -304,7 +304,9 @@ class PrinterService:
     def print_invoice(self, data: dict) -> dict:
         """
         Imprime una Factura o Recibo fiscal a partir de un dict o FacturaPrintRequest.
-        Si es un RECIBO con productos OPEN BOX, imprime además el certificado de garantía.
+        Formatos: FULL (documento + garantía si hay Open Box),
+        MINIMAL (solo copia resumida) y WARRANTY (solo garantía).
+        La garantía se imprime tanto para recibos como para facturas.
         """
         try:
             req = data if isinstance(data, FacturaPrintRequest) else FacturaPrintRequest(**data)
@@ -313,24 +315,32 @@ class PrinterService:
 
         printer = None
         try:
-            # 1. Bytes del recibo/factura
-            raw_bytes = formatear_factura_o_recibo(req)
+            formato = str(req.formato or "FULL").upper()
+            tipo_doc = str(req.tipo_documento or "").upper()
 
-            # 2. Bytes de la garantía (solo RECIBO + OPEN_BOX)
+            # 1. Bytes del recibo/factura según formato
+            raw_bytes = b""
+            if formato != "WARRANTY":
+                raw_bytes = formatear_factura_o_recibo(
+                    req, modo="MINIMAL" if formato == "MINIMAL" else "FULL"
+                )
+
+            # 2. Bytes de la garantía (el dispatcher ya decide si viene; aquí solo se imprime si llega)
             warranty_bytes = b""
             g = req.garantia
-            if (
-                str(req.tipo_documento).upper() == "RECIBO"
-                and g
-                and g.tipo == "OPEN_BOX"
-                and g.items
-            ):
+            if g and g.tipo == "OPEN_BOX" and g.items:   # CAMBIO: ya no exige RECIBO
                 try:
                     ancho = getattr(self.config.ticket, "paper_width_chars", 48)
-                    warranty_bytes = build_open_box_warranty_bytes(g.model_dump(), ancho)
+                    doc_label = "Factura" if tipo_doc == "FACTURA" else "Recibo"
+                    warranty_bytes = build_open_box_warranty_bytes(
+                        g.model_dump(), ancho, doc_label
+                    )
                 except Exception:
-                    # Si falla la garantía, el recibo sale igual
+                    # Si falla la garantía, el documento sale igual
                     traceback.print_exc()
+
+            if formato == "WARRANTY" and not warranty_bytes:
+                return {"success": False, "message": "No hay garantía para imprimir"}
 
             # 3. Abrir la impresora
             printer = open_printer(self.config)
@@ -338,7 +348,8 @@ class PrinterService:
             printer._raw(b'\x1B\x21\x01')
             printer._raw(b'\x0F')
 
-            printer._raw(raw_bytes)
+            if raw_bytes:
+                printer._raw(raw_bytes)
             if warranty_bytes:
                 printer._raw(warranty_bytes)
 
@@ -346,8 +357,8 @@ class PrinterService:
             printer._raw(b'\x1B\x21\x00')
 
             num_doc = req.numero_factura or ""
-            print(f"✓ Factura/Recibo {num_doc} impreso con éxito"
-                  f"{' + garantía OPEN BOX' if warranty_bytes else ''}")
+            print(f"✓ Factura/Recibo {num_doc} impreso con éxito ({formato})"
+                  f"{' + garantía' if warranty_bytes else ''}")
             return {"success": True, "message": "Factura/Recibo impreso con éxito"}
 
         except (DeviceNotFoundError, EscposError) as e:
