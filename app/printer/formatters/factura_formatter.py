@@ -52,10 +52,15 @@ def formatear_factura_o_recibo(
     datos: FacturaPrintRequest,
     ancho: int = 56,       # 56 columnas para Fuente "b" (Letra fina y ajustada)
     fuente: str = "b",     # Fuente 'b' condensada
+    modo: str = "FULL",
 ) -> bytes:
     p = Dummy()
-    mitad = ancho // 2
     es_factura = datos.tipo_documento.upper() == "FACTURA"
+
+    if modo == "MINIMAL":
+        _copia_minimalista(p, datos, ancho, fuente, es_factura)
+        return p.output
+    mitad = ancho // 2
 
     def estilo(**kw):
         p.set(font=fuente, **kw)

@@ -40,6 +40,10 @@ def _fmt_date(v) -> str:
         return str(v or "N/A")
 
 
+def _cond_label(c) -> str:
+    return "ORIGINAL OPEN BOX" if c == "ORIGINAL_OPEN_BOX" else "OPEN BOX"
+
+
 def _wrap(p, text: str, ancho: int, prefix: str = "") -> None:
     sub = " " * len(prefix)
     for line in textwrap.wrap(text, ancho, initial_indent=prefix, subsequent_indent=sub) or [""]:
@@ -55,8 +59,8 @@ def _section(p, title: str, items: list, ancho: int, numbered: bool = False) -> 
         _wrap(p, it, ancho, f"{i}. " if numbered else "- ")
 
 
-def build_open_box_warranty_bytes(g: dict, ancho: int = 48) -> bytes:
-    """Genera los bytes ESC/POS del certificado de garantía OPEN BOX."""
+def build_open_box_warranty_bytes(g: dict, ancho: int = 48, doc_label: str = "Recibo") -> bytes:
+    """Genera los bytes ESC/POS del certificado de garantía OPEN BOX / ORIGINAL OPEN BOX."""
     p = Dummy()
     sep = "-" * ancho + "\n"
 
@@ -84,13 +88,13 @@ def build_open_box_warranty_bytes(g: dict, ancho: int = 48) -> bytes:
     p.text("PRODUCTO\n")
     p.set(align="left", bold=False)
     for it in g.get("items", []):
-        _wrap(p, f"{it.get('descripcion', '')} (OPEN BOX)", ancho)
+        _wrap(p, f"{it.get('descripcion', '')} ({_cond_label(it.get('condicion'))})", ancho)
         p.set(align="right", bold=True)
         p.text(f"${float(it.get('total', 0)):,.2f}\n")
         p.set(align="left", bold=False)
     p.text(sep)
 
-    p.text(f"Recibo No: {g.get('numero') or 'N/A'}\n")
+    p.text(f"{doc_label} No: {g.get('numero') or 'N/A'}\n")   # CAMBIO
     p.text(f"Fecha de compra: {_fmt_date(g.get('fecha'))}\n")
     p.text(f"Cliente: {g.get('cliente_nombre') or 'N/A'}\n")
     p.text(f"Cedula: {g.get('cliente_identificacion') or 'N/A'}\n")

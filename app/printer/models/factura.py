@@ -12,6 +12,7 @@ class ItemFactura(BaseModel):
 class GarantiaItem(BaseModel):
     descripcion: str
     total: float = 0.0
+    condicion: Optional[str] = "OPEN_BOX"
 
 class Garantia(BaseModel):
     tipo: str = "OPEN_BOX"
@@ -53,3 +54,4 @@ class FacturaPrintRequest(BaseModel):
     total: float
     forma_pago: str = "SIN UTILIZACION DEL SISTEMA FINANCIERO"
     garantia: Optional[Garantia] = None
+    formato: str = "FULL"   # FULL | MINIMAL | WARRANTY
