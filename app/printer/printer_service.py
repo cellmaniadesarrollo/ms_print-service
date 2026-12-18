@@ -24,7 +24,7 @@ from app.printer.formatters.factura_formatter import formatear_factura_o_recibo
 from app.printer.models.factura import FacturaPrintRequest
 from app.printer.formatters.abono_deuda_formatter import formatear_abono_deuda
 from app.printer.models.abono_deuda import AbonoDeudaPrintRequest
-from app.printer.warranty_ticket import build_open_box_warranty_bytes
+from app.printer.warranty_ticket import build_warranty_bytes
 
 from escpos.exceptions import Error as EscposError, DeviceNotFoundError
 
@@ -304,9 +304,10 @@ class PrinterService:
     def print_invoice(self, data: dict) -> dict:
         """
         Imprime una Factura o Recibo fiscal a partir de un dict o FacturaPrintRequest.
-        Formatos: FULL (documento + garantía si hay Open Box),
+        Formatos: FULL (documento + garantía si corresponde),
         MINIMAL (solo copia resumida) y WARRANTY (solo garantía).
-        La garantía se imprime tanto para recibos como para facturas.
+        Garantías: Open Box / Original Open Box (segunda) y Original Cell (nuevos),
+        cada una con su propio certificado.
         """
         try:
             req = data if isinstance(data, FacturaPrintRequest) else FacturaPrintRequest(**data)
@@ -328,13 +329,11 @@ class PrinterService:
             # 2. Bytes de la garantía (el dispatcher ya decide si viene; aquí solo se imprime si llega)
             warranty_bytes = b""
             g = req.garantia
-            if g and g.tipo == "OPEN_BOX" and g.items:   # CAMBIO: ya no exige RECIBO
+            if g and g.items:
                 try:
                     ancho = getattr(self.config.ticket, "paper_width_chars", 48)
                     doc_label = "Factura" if tipo_doc == "FACTURA" else "Recibo"
-                    warranty_bytes = build_open_box_warranty_bytes(
-                        g.model_dump(), ancho, doc_label
-                    )
+                    warranty_bytes = build_warranty_bytes(g.model_dump(), ancho, doc_label)
                 except Exception:
                     # Si falla la garantía, el documento sale igual
                     traceback.print_exc()
