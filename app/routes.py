@@ -319,8 +319,11 @@ async def imprimir_deuda(datos: Dict[str, Any] = Body(...)):
 
 @app.post("/facturacion/imprimir-pedido")
 async def imprimir_pedido(datos: Dict[str, Any] = Body(...)):
-    """Placeholder — funcionalidad de impresión de pedido pendiente de implementar."""
-    return {"success": True, "message": "Endpoint de pedido deshabilitado temporalmente"}
+    """Imprime el ticket de un pedido o de un abono."""
+    result = printer_service.print_order(datos)
+    if not result.get("success", False):
+        raise HTTPException(status_code=500, detail=result.get("message"))
+    return result
 
 
 @app.post("/print/acquired")

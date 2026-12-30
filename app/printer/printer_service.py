@@ -28,6 +28,9 @@ from app.printer.warranty_ticket import build_warranty_bytes
 
 from escpos.exceptions import Error as EscposError, DeviceNotFoundError
 
+from app.printer.models.pedido import PedidoPrintRequest
+from app.printer.pedido_ticket import print_order_ticket
+
 TZ_EC = timezone(timedelta(hours=-5))
 ORDER_TYPES_WITHOUT_WORKSHOP = {"PARA REPUESTOS"}
 
@@ -443,6 +446,34 @@ class PrinterService:
             print(f"✗ {msg}")
             return {"success": False, "message": msg}
 
+        finally:
+            if printer is not None:
+                try:
+                    printer.close()
+                except Exception:
+                    pass
+
+    def print_order(self, data: dict) -> dict:
+        """Ticket de pedido o de abono de un pedido."""
+        try:
+            req = PedidoPrintRequest(**data)
+        except Exception as e:
+            return {"success": False, "message": f"Datos de pedido inválidos: {e}"}
+
+        printer = None
+        try:
+            printer = open_printer(self.config)
+            printer._raw(b'\x1B\x21\x01')
+            printer._raw(b'\x0F')
+            print_order_ticket(printer, req)
+            printer._raw(b'\x12')
+            printer._raw(b'\x1B\x21\x00')
+            return {"success": True, "message": "Ticket de pedido impreso"}
+        except (DeviceNotFoundError, EscposError) as e:
+            return {"success": False, "message": f"No se pudo conectar con la impresora: {e}"}
+        except Exception as e:
+            traceback.print_exc()
+            return {"success": False, "message": f"Error inesperado al imprimir pedido: {e}"}
         finally:
             if printer is not None:
                 try:
